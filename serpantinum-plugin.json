@@ -9,6 +9,7 @@
   "homepage": "https://github.com/ilyamiro/serpantinum-default-apps",
   "tags": ["default", "apps", "files", "browser", "settings"],
   "api": 1,
+  "serpantinum": ">=2.8.2",
   "icon": "󰀻",
   "i18n": "i18n",
   "permissions": ["exec"],
