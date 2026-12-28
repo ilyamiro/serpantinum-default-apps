@@ -118,7 +118,7 @@ SettingsCard {
             Layout.fillWidth: true
             visible: card.main !== null && card.main.info !== null
             layoutDirection: I18n.layoutDirection
-            columns: card.width < card.s(560) ? 2 : 3
+            columns: 3
             columnSpacing: card.s(6)
             rowSpacing: card.s(6)
             uniformCellWidths: true
