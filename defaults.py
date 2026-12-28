@@ -150,12 +150,7 @@ class Mime:
     def lineage(self, mime):
         out = [mime]
         for t in out:
-            parents = [self.canonical(p) for p in self.supers.get(t, [])]
-            if t.startswith("text/"):
-                parents.append("text/plain")
-            out += [p for p in parents if p not in out]
-        if not mime.startswith(("inode/", "x-scheme-handler/")) and "application/octet-stream" not in out:
-            out.append("application/octet-stream")
+            out += [p for p in map(self.canonical, self.supers.get(t, [])) if p not in out]
         return out
 
     def describe(self, mime):
@@ -180,15 +175,20 @@ class System:
         for d in [DATA_HOME] + DATA_DIRS:
             self.scan(d + "/applications")
         self.apps = {k: a for k, a in self.apps.items() if a}
-        self.files = []
-        for folder in [CONFIG_HOME] + CONFIG_DIRS + [d + "/applications" for d in [DATA_HOME] + DATA_DIRS]:
-            names = [d + "-mimeapps.list" for d in DESKTOPS] + ["mimeapps.list"]
-            inis = [Ini(folder + "/" + n) for n in names]
-            merged = [{part: self.merge(i, part) for part in (DEFAULT, ADDED, REMOVED)} for i in inis]
-            cache = self.merge(Ini(folder + "/mimeinfo.cache"), "MIME Cache")
-            self.files.append((inis, merged, {t: [a for a in apps if self.origin.get(a) == folder] for t, apps in cache.items()}))
-        self.user = self.files[0][0][-1]
-        self.overrides = self.files[0][0][:-1]
+        self.defaults, self.added, self.removed = [], [], []
+        folders = [CONFIG_HOME] + CONFIG_DIRS + [d + "/applications" for d in [DATA_HOME] + DATA_DIRS]
+        for n, folder in enumerate(folders):
+            inis = [Ini(folder + "/" + d + "-mimeapps.list") for d in DESKTOPS] + [Ini(folder + "/mimeapps.list")]
+            if n == 0:
+                *self.overrides, self.user = inis
+            self.defaults += [self.merge(i, DEFAULT) for i in inis]
+            added = self.merge(inis[-1], ADDED)
+            removed = {t: [a for a in apps if a not in added.get(t, [])] for t, apps in self.merge(inis[-1], REMOVED).items()}
+            for t, apps in self.merge(Ini(folder + "/mimeinfo.cache"), "MIME Cache").items():
+                added[t] = added.get(t, []) + [a for a in apps if a not in removed.get(t, [])]
+            masked = {a for a, origin in self.origin.items() if origin in folders[:n]}
+            self.added.append({t: [a for a in apps if a not in masked] for t, apps in added.items()})
+            self.removed.append({t: [a for a in apps if a not in masked] for t, apps in removed.items()})
 
     def merge(self, ini, section):
         out = {}
@@ -198,17 +198,20 @@ class System:
         return out
 
     def scan(self, base):
-        for folder, dirs, names in os.walk(base, followlinks=False):
+        for folder, dirs, names in os.walk(base, followlinks=True):
             for name in names:
                 path = os.path.join(folder, name)
                 app = os.path.relpath(path, base).replace("/", "-")
-                if name.endswith(".desktop") and app not in self.apps:
-                    self.apps[app] = self.load(path)
-                    self.origin[app] = base
+                if name.endswith(".desktop"):
+                    self.origin.setdefault(app, base)
+                    if self.apps.get(app) is None:
+                        self.apps[app] = self.load(path)
 
     def load(self, path):
         entry = Ini(path).values.get("Desktop Entry", {})
-        if entry.get("Hidden") == "true" or entry.get("Type", "Application") != "Application" or not entry.get("Exec"):
+        if entry.get("Hidden") == "true":
+            return {}
+        if entry.get("Type", "Application") != "Application" or not entry.get("Exec"):
             return None
         program = re.match(r'"((?:[^"\\]|\\.)*)"|(\S+)', entry["Exec"])
         needed = [entry.get("TryExec", ""), (program[1] or program[2]) if program else ""]
@@ -222,7 +225,7 @@ class System:
             "icon": entry.get("Icon", ""),
             "terminal": entry.get("Terminal") == "true",
             "hidden": entry.get("NoDisplay") == "true",
-            "types": {self.mime.canonical(t) for t in split(entry.get("MimeType", ""))},
+            "types": {self.mime.canonical(t) for t in split(entry.get("MimeType", "")) if re.fullmatch(r"[\w.+-]+/[\w.+-]+", t)},
         }
 
     def supports(self, app, mime):
@@ -240,34 +243,29 @@ class System:
         return ""
 
     def is_text(self, mime):
-        return self.category(mime) == "text" and "text/plain" in self.mime.lineage(mime)
+        return self.category(mime) == "text" and (mime.startswith("text/") or "text/plain" in self.mime.lineage(mime))
 
     def registered(self, app, mime):
-        return any(app in cache.get(mime, []) or any(app in part[ADDED].get(mime, []) for part in merged) for _, merged, cache in self.files)
+        return any(app in added.get(mime, []) for added in self.added)
 
     def current(self, mime):
+        blocked = set()
         for t in self.mime.lineage(mime):
-            for _, merged, _ in self.files:
-                for part in merged:
-                    for app in part[DEFAULT].get(t, []):
-                        if app in self.apps:
-                            return app, t == mime
-            blocked = set()
-            for _, merged, cache in self.files:
-                for part in merged:
-                    for app in part[ADDED].get(t, []):
-                        if app in self.apps and app not in blocked:
-                            return app, False
-                    blocked.update(part[REMOVED].get(t, []))
-                for app in cache.get(t, []):
+            for defaults in self.defaults:
+                for app in defaults.get(t, []):
+                    if app in self.apps:
+                        return app, t == mime
+            for added, removed in zip(self.added, self.removed):
+                for app in added.get(t, []):
                     if app in self.apps and app not in blocked:
                         return app, False
+                blocked.update(removed.get(t, []))
         return "", False
 
 
 def listing(system):
     known = {t for core in system.core.values() for t in core}
-    declared = {t for a in system.apps.values() for t in a["types"] if re.fullmatch(r"[\w.+-]+/[\w.+-]+", t)}
+    declared = {t for a in system.apps.values() for t in a["types"]}
     order = {key: n for n, key in enumerate(system.core)}
     types, used = {}, set()
     for t in known | declared:

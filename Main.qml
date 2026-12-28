@@ -14,6 +14,7 @@ PluginMain {
     property var queue: []
     property bool busy: false
     property int watchers: 0
+    readonly property string language: I18n.currentLang
     readonly property bool allowed: plugin !== null && plugin.permissions.has("exec")
 
     readonly property var apps: info ? info.apps : ({})
@@ -64,7 +65,7 @@ PluginMain {
         if (busy || queue.length === 0) return;
         const [command, data] = queue[0];
         queue = queue.slice(1);
-        const argv = ["timeout", "20", "python3", "-I", plugin.path + "/defaults.py", command, I18n.currentLang, plugin.dataDir];
+        const argv = ["timeout", "20", "python3", "-I", plugin.path + "/defaults.py", command, language, plugin.dataDir];
         busy = plugin.exec(data ? argv.concat([JSON.stringify(data)]) : argv, (code, out, err) => {
             busy = false;
             finish(command, data, code, out, err);
@@ -92,6 +93,7 @@ PluginMain {
 
     onWatchersChanged: if (watchers === 1) refresh()
     onAllowedChanged: if (watchers > 0) refresh()
+    onLanguageChanged: if (watchers > 0) refresh()
 
     Connections {
         target: root.watchers > 0 ? AppMatcher : null

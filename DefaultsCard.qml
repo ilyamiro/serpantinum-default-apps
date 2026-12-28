@@ -77,7 +77,7 @@ SettingsCard {
         descriptionColor: card.main && card.main.problem !== "" ? ThemeBackend.red : ThemeBackend.subtext0
 
         ClickButton {
-            visible: card.main !== null && card.main.history.length > 0
+            visible: card.main !== null && card.main.info !== null && card.main.history.length > 0
             implicitHeight: card.s(32)
             cornerRadius: ThemeBackend.borderRadius
             horizontalPadding: card.s(14)
