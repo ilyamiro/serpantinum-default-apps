@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "serpantinum.default-apps",
+  "name": "@name",
+  "version": "1.0.0",
+  "description": "@description",
+  "authors": ["ilyamiro"],
+  "license": "MIT",
+  "homepage": "https://github.com/ilyamiro/serpantinum-default-apps",
+  "tags": ["default", "apps", "files", "browser", "settings"],
+  "api": 1,
+  "icon": "󰀻",
+  "i18n": "i18n",
+  "permissions": ["exec"],
+  "main": "Main.qml",
+  "contributes": {
+    "settingsCards": [
+      { "id": "default-apps", "page": "general", "file": "DefaultsCard.qml" }
+    ]
+  }
+}
