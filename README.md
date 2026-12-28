@@ -15,7 +15,7 @@ Choose which apps open your links, pictures, videos, music and other files in [S
 serpantinum plugin install serpantinum.default-apps
 ```
 
-Then open **Settings → General**. It needs a Serpantinum with [settings cards](https://serpantinum.dev/docs/plugins/settings-cards), which are newer than 2.8.1, and `python3`.
+Then open **Settings → General**. It needs a Serpantinum with [settings cards](https://serpantinum.dev/plugins/settings-cards), which are newer than 2.8.1, and `python3`.
 
 ## What it changes
 
